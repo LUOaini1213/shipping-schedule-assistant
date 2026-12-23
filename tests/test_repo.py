@@ -156,6 +156,9 @@ def test_silently_dropped_conditions_listed_in_the_readme():
     query = engine.answer("Sailings from Singapore to Rotterdam arriving between "
                           "2026-12-20 and 2026-12-25")["parts"][0]["query"]
     assert query["etd_from"] == "2026-12-20" and "eta_to" not in query
+    query = engine.answer("Sailings from Singapore to Rotterdam after 2026-11-20 "
+                          "and arriving by 2026-12-25")["parts"][0]["query"]
+    assert query["etd_to"] == "2026-12-25" and "eta_to" not in query
 
 
 def test_paired_counts():

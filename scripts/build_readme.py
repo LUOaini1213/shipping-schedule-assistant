@@ -55,13 +55,13 @@ def build():
         "that reports where it fails.")
     add("")
     b1, b2, every = first["blind2_parser_v1"]["summary"], first["blind2"]["summary"], summ["all"]
-    add(f"**Result.** On {b2['questions']} questions written by a separate AI session that had not seen the parser, "
+    add(f"**Result.** On {b2['questions']} questions written by a separate AI session that was told not to open the parser, "
         f"the rule parser answered {b2['answerable_correct']} of {b2['answerable']} answerable questions exactly right "
         f"({b2['execution_accuracy_pct']}%), gave {b2['wrong_answers_given']} wrong answers, and refused "
         f"{b2['refused_with_correct_reason']} of the {b2['should_refuse']} it should refuse for the right reason. "
         f"The previous parser version got {b1['answerable_correct']} of {b1['answerable']}; "
         "that gain is too small to count as evidence of an improvement. "
-        f"{every['answers_with_unsupported_tokens']} of {every['answer_parts_checked']} answers contained a date, number "
+        f"Over all four question sets, {every['answers_with_unsupported_tokens']} of {every['answer_parts_checked']} answers contained a date, number "
         "or port missing from the retrieved records, which the templates guarantee and which does not catch a misread question.")
     add("")
     add("**Main limits.** Invented schedule, small synthetic question sets, no users, English only, and conditions "
@@ -238,7 +238,8 @@ def build():
     add("- English only; rule parser; the question sets are small and synthetic.")
     add("- A condition the parser does not recognise is dropped silently and the wider answer is returned: "
         "a carrier outside the sample, a slash date, a second destination after \"or\". \"Not direct\" is even read as "
-        "\"direct\", and \"arriving between\" two dates as a departure window. `--json` in `scripts/ask.py` shows how "
+        "\"direct\". An arrival limit can be lost when a question gives two dates: \"from A to B arriving between\" two dates, "
+        "or \"after\" one date \"and arriving by\" another, is read as a departure window. `--json` in `scripts/ask.py` shows how "
         "the question was read.")
     add("- \"Next sailing\" does not skip a sailing whose cut-off has already passed.")
     add("- The FAQ is general guidance written for this demo, not carrier policy or legal advice.")

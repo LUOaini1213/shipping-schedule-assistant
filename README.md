@@ -4,7 +4,7 @@ Personal product project; sample data is fictional; not affiliated with any carr
 
 A shipper-facing assistant for container sailing schedules and booking questions: which sailings run from port A to port B, transit time, cut-offs, and what you need to book. It is a product exercise - research, PRD, clickable prototype, working demo and an evaluation that reports where it fails.
 
-**Result.** On 30 questions written by a separate AI session that had not seen the parser, the rule parser answered 10 of 18 answerable questions exactly right (55.6%), gave 6 wrong answers, and refused 11 of the 12 it should refuse for the right reason. The previous parser version got 8 of 18; that gain is too small to count as evidence of an improvement. 0 of 82 answers contained a date, number or port missing from the retrieved records, which the templates guarantee and which does not catch a misread question.
+**Result.** On 30 questions written by a separate AI session that was told not to open the parser, the rule parser answered 10 of 18 answerable questions exactly right (55.6%), gave 6 wrong answers, and refused 11 of the 12 it should refuse for the right reason. The previous parser version got 8 of 18; that gain is too small to count as evidence of an improvement. Over all four question sets, 0 of 82 answers contained a date, number or port missing from the retrieved records, which the templates guarantee and which does not catch a misread question.
 
 **Main limits.** Invented schedule, small synthetic question sets, no users, English only, and conditions the parser does not recognise are ignored without a warning.
 
@@ -130,7 +130,7 @@ Open `prototype/index.html` in a browser for the prototype. It replays real engi
 - No users: the PRD's online metrics are a measurement plan, not results.
 - The research is desk research on public pages; see docs/sources.md for what could not be verified.
 - English only; rule parser; the question sets are small and synthetic.
-- A condition the parser does not recognise is dropped silently and the wider answer is returned: a carrier outside the sample, a slash date, a second destination after "or". "Not direct" is even read as "direct", and "arriving between" two dates as a departure window. `--json` in `scripts/ask.py` shows how the question was read.
+- A condition the parser does not recognise is dropped silently and the wider answer is returned: a carrier outside the sample, a slash date, a second destination after "or". "Not direct" is even read as "direct". An arrival limit can be lost when a question gives two dates: "from A to B arriving between" two dates, or "after" one date "and arriving by" another, is read as a departure window. `--json` in `scripts/ask.py` shows how the question was read.
 - "Next sailing" does not skip a sailing whose cut-off has already passed.
 - The FAQ is general guidance written for this demo, not carrier policy or legal advice.
 
