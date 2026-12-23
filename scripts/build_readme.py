@@ -31,9 +31,18 @@ HEAD = ("| Question set | Execution accuracy | | Refused with right reason | Wro
         "|---|---|---|---|---|---|---|---|---|")
 
 
+def paired(ids, a_wrong, b_wrong):
+    """(b right where a is wrong, b wrong where a is right) over the given question ids."""
+    return len(ids & (a_wrong - b_wrong)), len(ids & (b_wrong - a_wrong))
+
+
 def build():
     ev, first, mut, llm = load("eval.json"), load("first_run.json"), load("mutation.json"), load("eval_llm.json")
     ds, summ = ev["dataset"], ev["summary"]
+    expected = json.loads((ROOT / "eval" / "expected.json").read_text(encoding="utf-8"))
+    set2 = {i["id"] for i in ev["items"] if i["split"] == "blind2"}
+    set2_answerable = {i for i in set2 if any(p["op"] != "refuse" for p in expected[i])}
+    v1_wrong, v2_wrong = set(first["blind2_parser_v1"]["failed_ids"]), set(first["blind2"]["failed_ids"])
     L = []
     add = L.append
     add("Personal product project; sample data is fictional; not affiliated with any carrier.")
@@ -44,6 +53,19 @@ def build():
         "which sailings run from port A to port B, transit time, cut-offs, and what you need to book. "
         "It is a product exercise - research, PRD, clickable prototype, working demo and an evaluation "
         "that reports where it fails.")
+    add("")
+    b1, b2, every = first["blind2_parser_v1"]["summary"], first["blind2"]["summary"], summ["all"]
+    add(f"**Result.** On {b2['questions']} questions written by a separate AI session that was told not to open the parser, "
+        f"the rule parser answered {b2['answerable_correct']} of {b2['answerable']} answerable questions exactly right "
+        f"({b2['execution_accuracy_pct']}%), gave {b2['wrong_answers_given']} wrong answers, and refused "
+        f"{b2['refused_with_correct_reason']} of the {b2['should_refuse']} it should refuse for the right reason. "
+        f"The previous parser version got {b1['answerable_correct']} of {b1['answerable']}; "
+        "that gain is too small to count as evidence of an improvement. "
+        f"Over all four question sets, {every['answers_with_unsupported_tokens']} of {every['answer_parts_checked']} answers contained a date, number "
+        "or port missing from the retrieved records, which the templates guarantee and which does not catch a misread question.")
+    add("")
+    add("**Main limits.** Invented schedule, small synthetic question sets, no users, English only, and conditions "
+        "the parser does not recognise are ignored without a warning.")
     add("")
     add("> **The schedule is invented.** Carriers (\"Demo Line ...\"), vessels, voyages, dates, transit "
         "times and cut-offs are produced by a seeded generator. Only the port names and UN/LOCODEs are real. "
@@ -56,7 +78,7 @@ def build():
     add("| Landscape and competitor analysis, with sources and what could not be verified | "
         "[docs/competitor_analysis.md](docs/competitor_analysis.md), [docs/sources.md](docs/sources.md) |")
     add("| PRD | [docs/PRD.md](docs/PRD.md) |")
-    add("| Clickable prototype (static HTML/CSS/JS, no external assets; hand-written, no design tool) | "
+    add("| Clickable prototype (static HTML/CSS/JS, no external assets, no framework) | "
         "[prototype/index.html](prototype/index.html) |")
     add("| Working demo | `python scripts/ask.py \"...\"` |")
     add("| Evaluation | [eval/](eval/), `python scripts/run_eval.py`, [results/](results/) |")
@@ -73,7 +95,8 @@ def build():
     add("- Before an answer is returned, every date, time, number and port on each line must appear in the "
         "records that line cites; otherwise the answer is replaced by a refusal.")
     add("- It refuses when the question is out of scope, names an unknown port, lacks an origin or "
-        "destination, or matches no data.")
+        "destination, or matches no data. An unknown port is recognised only next to \"from\", \"to\" or similar; "
+        "see the limitations.")
     add("")
     add(f"Sample data: {ds['sailings']} fictional sailings on {ds['lanes']} lanes between {ds['ports']} real ports, "
         f"{ds['carriers']} invented carriers, {ds['faq_entries']} authored FAQ entries. "
@@ -82,7 +105,7 @@ def build():
     add("## Evaluation")
     add("")
     add(f"{summ['all']['questions']} questions in four sets. Expected answers are computed by "
-        "[eval/oracle.py](eval/oracle.py), which filters the CSV directly from hand-written labels and imports "
+        "[eval/oracle.py](eval/oracle.py), which filters the CSV directly from the label stored with each question and imports "
         "nothing from the product code.")
     add("")
     add("How independent the sets really are:")
@@ -114,8 +137,13 @@ def build():
     add(row("Blind set two", v1, "parser v1"))
     add(row("Blind set two", v2, "parser v2"))
     add("")
-    add("So the iteration helped, modestly, and a rule parser still gets only about half of unseen "
-        "answerable phrasings exactly right. That is the main finding and the reason parsing is phase one of the roadmap.")
+    fixed, broken = paired(set2, v1_wrong, v2_wrong)
+    fixed_ans, _ = paired(set2_answerable, v1_wrong, v2_wrong)
+    add(f"Version v2 fixed {fixed} of the {len(set2)} questions and broke {broken}, but only {fixed_ans} of the fixed ones "
+        f"are answerable questions; the other {fixed - fixed_ans} are refusals. A change of {fixed_ans} in "
+        f"{len(set2_answerable)} is too small to show that accuracy on answerable questions improved. What the set does show "
+        "is that a rule parser gets only about half of these unseen answerable phrasings exactly right. "
+        "That is the main finding and the reason parsing is phase one of the roadmap.")
     add("")
     add("### Current state (parser v2, all sets)")
     add("")
@@ -130,7 +158,7 @@ def build():
     add("")
     a = summ["all"]
     add(f"{a['answers_with_unsupported_tokens']} of {a['answer_parts_checked']} answers contained a date, "
-        "number or port that was not in the retrieved records. This check lives in the evaluation harness "
+        "number or port that was not in the retrieved records (a two-part answer counts as two). This check lives in the evaluation harness "
         "and is separate from the runtime guard. Because answers are templates over retrieved rows this is "
         "true by construction; the check is there to catch regressions, and the mutation tests confirm it can fail. "
         "**It does not catch a misread question**: the wrong-answer column above counts answers that are "
@@ -159,12 +187,20 @@ def build():
         add("")
         add(HEAD)
         for key, label in SET_NAMES[2:]:
-            add(row(label, llm["summary"][key], "local model"))
+            add(row(label, llm["summary"][key], "local model, rules as fallback"))
         add("")
-        add(f"The model's output failed validation on {llm['fallbacks_to_rule_parser']} of "
-            f"{llm['summary']['all']['questions']} questions and fell back to the rule parser. "
-            "It reads unusual phrasings better than the rules but is worse at refusing: it answers "
-            "questions it should decline. Grounding still holds, because it never writes the answer.")
+        fell = [i for i in llm["items"] if i["parser"] == "rule-fallback"]
+        gain, loss = paired(set2_answerable, {f["id"] for f in ev["failures"]}, {f["id"] for f in llm["failures"]})
+        ls = llm["summary"]["blind2"]
+        add(f"On {len(fell)} of {llm['summary']['all']['questions']} questions the model gave no usable query "
+            "(invalid output or a failed call; the run did not record which) and rule parser v2 answered instead. "
+            f"{sum(i['correct'] for i in fell)} of those {len(fell)} are correct and are included in the rows above, "
+            "so the rows describe the model plus the rules, not the model alone. On the answerable questions of blind "
+            f"set two this combination was right on {gain} that the rules got wrong and wrong on {loss} that the rules got "
+            "right, which is too few to call it a better reader. It was worse at refusing: "
+            f"{ls['refused_with_correct_reason']} of {ls['should_refuse']} against "
+            f"{summ['blind2']['refused_with_correct_reason']} of {summ['blind2']['should_refuse']} for the rules alone. "
+            "Grounding still holds, because the model never writes the answer.")
         add("")
     add("## Tests and mutation testing")
     add("")
@@ -200,6 +236,11 @@ def build():
     add("- No users: the PRD's online metrics are a measurement plan, not results.")
     add("- The research is desk research on public pages; see docs/sources.md for what could not be verified.")
     add("- English only; rule parser; the question sets are small and synthetic.")
+    add("- A condition the parser does not recognise is dropped silently and the wider answer is returned: "
+        "a carrier outside the sample, a slash date, a second destination after \"or\". \"Not direct\" is even read as "
+        "\"direct\". An arrival limit can be lost when a question gives two dates: \"from A to B arriving between\" two dates, "
+        "or \"after\" one date \"and arriving by\" another, is read as a departure window. `--json` in `scripts/ask.py` shows how "
+        "the question was read.")
     add("- \"Next sailing\" does not skip a sailing whose cut-off has already passed.")
     add("- The FAQ is general guidance written for this demo, not carrier policy or legal advice.")
     add("")

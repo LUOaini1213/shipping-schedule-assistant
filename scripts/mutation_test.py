@@ -3,6 +3,7 @@ check that the offline test suite fails.
 
     python scripts/mutation_test.py --label first    record the first run (kept forever)
     python scripts/mutation_test.py                  record the final run
+    python scripts/mutation_test.py --check          fail if the recorded run is out of date (fast)
 
 Results go to results/mutation.json. A surviving mutant means the tests cannot
 see that bug; survivors of the first run are listed in the file.
@@ -110,12 +111,36 @@ def run_pytest(cwd):
     return p.returncode, p.stdout
 
 
+def check(report):
+    """The recorded final run must describe today's mutants and today's test count."""
+    final, problems = report.get("final", {}), []
+    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"],
+                         cwd=ROOT, capture_output=True, text=True).stdout
+    found = re.search(r"(\d+) tests collected", out)
+    tests = int(found.group(1)) if found else None
+    if final.get("tests_in_suite") != tests:
+        problems.append(f"{final.get('tests_in_suite')} tests recorded, {tests} collected")
+    if final.get("mutants") != len(MUTANTS):
+        problems.append(f"{final.get('mutants')} mutants recorded, {len(MUTANTS)} defined")
+    for name, rel, old, _new in MUTANTS:
+        if (ROOT / rel).read_text(encoding="utf-8").count(old) != 1:
+            problems.append(f"mutant '{name}' no longer applies to {rel}")
+    return problems
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--check", action="store_true")
     ap.add_argument("--label", default="final", choices=["first", "final"])
     a = ap.parse_args()
     out_path = ROOT / "results" / "mutation.json"
     report = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
+    if a.check:
+        problems = check(report)
+        if problems:
+            sys.exit("results/mutation.json is out of date: " + "; ".join(problems))
+        print("results/mutation.json matches the current suite and mutants")
+        return
     if a.label == "first" and report.get("first", {}).get("mutants"):
         sys.exit("first run is already recorded")
 

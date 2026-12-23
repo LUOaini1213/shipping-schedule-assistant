@@ -21,6 +21,8 @@ def main():
     parts, name = None, "rule"
     if a.llm:
         parts, name = llm.parse_with_ollama(a.question, data.meta()["as_of"], a.llm)
+        if name == "rule-fallback":
+            print(f"note: no usable output from {a.llm}; the rule parser read this question", file=sys.stderr)
     res = engine.answer(a.question, parts=parts, parser_name=name)
     if a.json:
         print(json.dumps(res, indent=2))
