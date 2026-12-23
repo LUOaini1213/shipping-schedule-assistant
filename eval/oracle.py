@@ -1,9 +1,9 @@
-"""Independent oracle: turns the hand-written gold specs in questions.jsonl
+"""Independent oracle: turns the gold specs in questions.jsonl
 into expected answers by filtering the CSV directly.
 
 Deliberately imports nothing from src/ssa, so a bug in the product parser or
 retrieval cannot leak into the expected answers. The natural-language reading
-of each question (ports, dates, intent) is the hand-labelled part.
+of each question (ports, dates, intent) is the label.
 """
 import csv
 import json

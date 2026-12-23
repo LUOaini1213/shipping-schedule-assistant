@@ -18,4 +18,5 @@ jobs:
         run: |
           python scripts/run_eval.py --check
           python scripts/build_prototype_data.py --check
+          python scripts/mutation_test.py --check
           python scripts/build_readme.py --check

@@ -53,6 +53,7 @@ def evaluate(parser_fn, splits=None):
             "should_refuse": all(p["op"] == "refuse" for p in exp),
             "refused": res["refused"],
             "answer_parts": len(answered),
+            "unsupported_parts": sum(bool(literal_hallucinations(p)) for p in answered),
             "unsupported_tokens": sorted({t for p in answered for t in literal_hallucinations(p)}),
         })
     return items
@@ -66,7 +67,7 @@ def summarise(items):
     ans = [i for i in items if not i["should_refuse"]]
     ref = [i for i in items if i["should_refuse"]]
     parts = sum(i["answer_parts"] for i in items)
-    halluc = sum(1 for i in items if i["unsupported_tokens"])
+    halluc = sum(i["unsupported_parts"] for i in items)     # same unit as answer_parts
     ans_ok = sum(i["correct"] for i in ans)
     ref_ok = sum(i["correct"] for i in ref)
     return {
@@ -117,6 +118,9 @@ def main():
         rep = report(evaluate(lambda q: llm.parse_with_ollama(q, as_of, a.llm), splits))
         rep["model"] = a.llm
         rep["fallbacks_to_rule_parser"] = sum(i["parser"] == "rule-fallback" for i in rep["items"])
+        if rep["fallbacks_to_rule_parser"] == len(rep["items"]):
+            sys.exit(f"{a.llm} gave no usable output for any question (is Ollama running and the model pulled?); "
+                     "results/eval_llm.json was not written")
         rep["note"] = "Optional run on one machine; not reproduced in CI."
         (RESULTS / "eval_llm.json").write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8", newline="\n")
         print(json.dumps(rep["summary"], indent=1))

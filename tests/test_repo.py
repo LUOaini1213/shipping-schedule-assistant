@@ -6,6 +6,7 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -130,19 +131,50 @@ def test_harness_hallucination_check_detects_tampering():
         assert run_eval.literal_hallucinations(dict(part, text=part["text"].replace(old, new)))
 
 
+def test_llm_run_without_a_model_does_not_overwrite_results(monkeypatch, tmp_path):
+    """With no server every question falls back to the rules; that must not be saved as a model run."""
+    def no_server(req, timeout):
+        raise OSError("no server")
+    monkeypatch.setattr(run_eval.llm.urllib.request, "urlopen", no_server)
+    monkeypatch.setattr(run_eval, "RESULTS", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["run_eval.py", "--llm", "absent", "--splits", "blind,blind2"])
+    with pytest.raises(SystemExit) as stop:
+        run_eval.main()
+    assert stop.value.code not in (0, None) and list(tmp_path.iterdir()) == []
+
+
+def test_silently_dropped_conditions_listed_in_the_readme():
+    """Known parser limits stated in the README; update both if one is fixed."""
+    from ssa import engine
+
+    def ids(q):
+        return engine.answer(q)["parts"][0]["ids"]
+    lane = ids("Sailings from Singapore to Rotterdam")
+    for extra in (" with Maersk", " departing 23/11/2026", " or Antwerp"):
+        assert ids("Sailings from Singapore to Rotterdam" + extra) == lane
+    assert ids("Sailings not direct from Singapore to Shanghai") == ids("Direct sailings from Singapore to Shanghai")
+    query = engine.answer("Sailings from Singapore to Rotterdam arriving between "
+                          "2026-12-20 and 2026-12-25")["parts"][0]["query"]
+    assert query["etd_from"] == "2026-12-20" and "eta_to" not in query
+
+
+def test_paired_counts():
+    assert build_readme.paired({"a", "b", "c"}, {"a", "b", "x"}, {"c", "b"}) == (1, 1)
+
+
 def test_summary_arithmetic():
     items = [
-        {"split": "x", "correct": True, "should_refuse": False, "refused": False, "answer_parts": 1, "unsupported_tokens": []},
-        {"split": "x", "correct": False, "should_refuse": False, "refused": False, "answer_parts": 1, "unsupported_tokens": ["9"]},
-        {"split": "x", "correct": False, "should_refuse": False, "refused": True, "answer_parts": 0, "unsupported_tokens": []},
-        {"split": "x", "correct": True, "should_refuse": True, "refused": True, "answer_parts": 0, "unsupported_tokens": []},
-        {"split": "x", "correct": False, "should_refuse": True, "refused": False, "answer_parts": 1, "unsupported_tokens": []},
+        {"split": "x", "correct": True, "should_refuse": False, "refused": False, "answer_parts": 1, "unsupported_parts": 0},
+        {"split": "x", "correct": False, "should_refuse": False, "refused": False, "answer_parts": 2, "unsupported_parts": 2},
+        {"split": "x", "correct": False, "should_refuse": False, "refused": True, "answer_parts": 0, "unsupported_parts": 0},
+        {"split": "x", "correct": True, "should_refuse": True, "refused": True, "answer_parts": 0, "unsupported_parts": 0},
+        {"split": "x", "correct": False, "should_refuse": True, "refused": False, "answer_parts": 1, "unsupported_parts": 0},
     ]
     s = run_eval.summarise(items)
     assert (s["answerable"], s["answerable_correct"], s["execution_accuracy_pct"]) == (3, 1, 33.3)
     assert (s["should_refuse"], s["refused_with_correct_reason"], s["refusal_correctness_pct"]) == (2, 1, 50.0)
     assert (s["false_refusals"], s["wrong_answers_given"], s["answered_but_should_refuse"]) == (1, 1, 1)
-    assert (s["answer_parts_checked"], s["answers_with_unsupported_tokens"]) == (3, 1)
+    assert (s["answer_parts_checked"], s["answers_with_unsupported_tokens"]) == (4, 2)
 
 
 # ---- sample data -------------------------------------------------------------
